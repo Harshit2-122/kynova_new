@@ -1,0 +1,151 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Represents a student or job seeker's profile and progress.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth User UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "User's full name."
+        },
+        "email": {
+          "type": "string",
+          "description": "User's compulsory email address."
+        },
+        "college": {
+          "type": "string",
+          "description": "User's college or university."
+        },
+        "cgpa": {
+          "type": "number",
+          "description": "User's current CGPA."
+        },
+        "gradYear": {
+          "type": "number",
+          "description": "Graduation year."
+        },
+        "targetRole": {
+          "type": "string",
+          "description": "Target job or internship role."
+        },
+        "hireabilityScore": {
+          "type": "number",
+          "description": "A score from 0 to 100 representing job market readiness."
+        },
+        "streak": {
+          "type": "number",
+          "description": "Current daily streak."
+        },
+        "xp": {
+          "type": "number",
+          "description": "Experience points earned."
+        },
+        "onboarded": {
+          "type": "boolean",
+          "description": "Whether the user has completed onboarding."
+        },
+        "currentWeek": {
+          "type": "number",
+          "description": "Current week of the 8-week journey (1-8)."
+        },
+        "currentDay": {
+          "type": "number",
+          "description": "Current day of the 8-week journey (1-56)."
+        },
+        "lastActiveDate": {
+          "type": "string",
+          "description": "Last active date in YYYY-MM-DD format."
+        },
+        "missedDaysCount": {
+          "type": "number",
+          "description": "Number of consecutive days missed to trigger Comeback Mode."
+        }
+      },
+      "required": ["uid", "name", "email", "targetRole"]
+    },
+    "Day": {
+      "title": "Day",
+      "description": "A daily task sheet for the 8-week journey.",
+      "type": "object",
+      "properties": {
+        "dayNumber": {
+          "type": "number"
+        },
+        "weekNumber": {
+          "type": "number"
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "readCompleted": {
+          "type": "boolean"
+        },
+        "practice1Completed": {
+          "type": "boolean"
+        },
+        "practice1Code": {
+          "type": "string"
+        },
+        "practice2Completed": {
+          "type": "boolean"
+        },
+        "practice2Code": {
+          "type": "string"
+        },
+        "reflection": {
+          "type": "string"
+        },
+        "reflectionCompleted": {
+          "type": "boolean"
+        }
+      },
+      "required": ["dayNumber", "weekNumber", "title", "completed"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A chat message exchanged with the AI Mentor.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "sender": {
+          "type": "string",
+          "enum": ["user", "mentor"]
+        },
+        "text": {
+          "type": "string"
+        },
+        "timestamp": {
+          "type": "number"
+        }
+      },
+      "required": ["id", "sender", "text", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profile"
+    },
+    "/users/{userId}/days/{dayId}": {
+      "schema": "Day",
+      "description": "Daily roadmap items"
+    },
+    "/users/{userId}/chats/{chatId}": {
+      "schema": "ChatMessage",
+      "description": "AI Mentor conversation messages"
+    }
+  }
+}

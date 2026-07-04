@@ -1,0 +1,6 @@
+{
+  "name": "KyNova",
+  "description": "An interactive AI-powered placement readiness and career growth coaching application.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

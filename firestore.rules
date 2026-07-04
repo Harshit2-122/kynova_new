@@ -1,0 +1,88 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.matches('^[a-zA-Z0-9_\\-]+$') && id.size() <= 128;
+    }
+
+    // Validation for User object
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'targetRole'])
+        && data.uid == request.auth.uid
+        && data.name is string && data.name.size() <= 100
+        && data.email is string && data.email.size() <= 150
+        && data.targetRole is string && data.targetRole.size() <= 100
+        && (!('college' in data) || (data.college is string && data.college.size() <= 150))
+        && (!('cgpa' in data) || (data.cgpa is number))
+        && (!('gradYear' in data) || (data.gradYear is int))
+        && (!('hireabilityScore' in data) || (data.hireabilityScore is number && data.hireabilityScore >= 0 && data.hireabilityScore <= 100))
+        && (!('streak' in data) || (data.streak is int && data.streak >= 0))
+        && (!('xp' in data) || (data.xp is int && data.xp >= 0))
+        && (!('currentWeek' in data) || (data.currentWeek is int && data.currentWeek >= 1 && data.currentWeek <= 8))
+        && (!('currentDay' in data) || (data.currentDay is int && data.currentDay >= 1 && data.currentDay <= 56))
+        && (!('lastActiveDate' in data) || (data.lastActiveDate is string && data.lastActiveDate.size() <= 15))
+        && (!('missedDaysCount' in data) || (data.missedDaysCount is int && data.missedDaysCount >= 0))
+        && (!('onboarded' in data) || (data.onboarded is bool));
+    }
+
+    // Validation for Day object
+    function isValidDay(data) {
+      return data.keys().hasAll(['dayNumber', 'weekNumber', 'title', 'completed'])
+        && data.dayNumber is int && data.dayNumber >= 1 && data.dayNumber <= 56
+        && data.weekNumber is int && data.weekNumber >= 1 && data.weekNumber <= 8
+        && data.title is string && data.title.size() <= 200
+        && data.completed is bool
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1000))
+        && (!('readCompleted' in data) || (data.readCompleted is bool))
+        && (!('practice1Completed' in data) || (data.practice1Completed is bool))
+        && (!('practice1Code' in data) || (data.practice1Code is string && data.practice1Code.size() <= 50000))
+        && (!('practice2Completed' in data) || (data.practice2Completed is bool))
+        && (!('practice2Code' in data) || (data.practice2Code is string && data.practice2Code.size() <= 50000))
+        && (!('reflection' in data) || (data.reflection is string && data.reflection.size() <= 5000))
+        && (!('reflectionCompleted' in data) || (data.reflectionCompleted is bool));
+    }
+
+    // Validation for ChatMessage object
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['id', 'sender', 'text', 'timestamp'])
+        && data.id is string && data.id.size() <= 128
+        && (data.sender == 'user' || data.sender == 'mentor')
+        && data.text is string && data.text.size() <= 10000
+        && data.timestamp is int;
+    }
+
+    // --- Users Collection ---
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(userId) && isValidUser(request.resource.data);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data);
+      allow delete: if isOwner(userId);
+
+      // --- Days (Roadmap) Subcollection ---
+      match /days/{dayId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(dayId) && isValidDay(request.resource.data);
+        allow update: if isOwner(userId) && isValidDay(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      // --- Chats Subcollection ---
+      match /chats/{chatId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(chatId) && isValidChatMessage(request.resource.data);
+        allow update: if isOwner(userId) && isValidChatMessage(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+    }
+  }
+}

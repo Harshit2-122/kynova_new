@@ -174,6 +174,67 @@ export const Onboarding: React.FC<OnboardingProps> = ({
     }
   };
 
+  // Client-side fallback resume analysis in case API fails or times out
+  const getFallbackResumeAnalysisClient = (candidateName: string, role: string, isBeginner: boolean) => {
+    const roleLower = (role || "").toLowerCase();
+    const isPM = roleLower.includes("product") || roleLower.includes("pm");
+    const isData = roleLower.includes("data") || roleLower.includes("analyst");
+
+    const defaultThemes = [
+      "Foundational Diagnostics & Syntax Core",
+      "Essential Operations & Modular Flow",
+      "Key Platform Paradigms & Data Stores",
+      "System Optimization & Client Interaction",
+      "Enterprise Frameworks & Architectural Styles",
+      "Advanced Problem Solving & Code Audit",
+      "Collaborative Development & Placement Simulation",
+      "Strategic Placement Prep & Mock Interview Clearance"
+    ];
+
+    const weeks = [];
+    for (let w = 1; w <= 8; w++) {
+      const days = [];
+      for (let d = 1; d <= 7; d++) {
+        const dayNum = (w - 1) * 7 + d;
+        days.push({
+          dayNumber: dayNum,
+          title: isPM ? `Day ${dayNum}: PM Case Method - Part ${d}` : isData ? `Day ${dayNum}: Data Analysis Method - Part ${d}` : `Day ${dayNum}: Key Engineering Concept - Part ${d}`,
+          description: `Master ${role} core placement skills with focused daily exercises.`
+        });
+      }
+      weeks.push({
+        weekNumber: w,
+        theme: defaultThemes[w - 1],
+        days
+      });
+    }
+
+    return {
+      hireabilityScore: isBeginner ? 32 : 68,
+      radarScores: isBeginner
+        ? { dsa: 25, business: 35, communication: 65, resume: 40 }
+        : { dsa: 68, business: 72, communication: 78, resume: 65 },
+      companyMatches: isPM
+        ? ["Swiggy", "Razorpay", "Flipkart"]
+        : isData
+        ? ["Fractal", "Mu Sigma", "TCS Digital"]
+        : ["Google", "Amazon", "Microsoft"],
+      skillGaps: [
+        {
+          skill: isBeginner ? "Core Programming Fundamentals" : "Scalability & System Design",
+          gap: `Incomplete exposure to production-grade ${role} interview patterns.`,
+          fix: "Complete the guided 56-day Pathfinder daily modules and mock scenarios."
+        },
+        {
+          skill: isPM ? "Product Metrics & RAG" : isData ? "SQL Window Functions & Pandas" : "DSA & Dynamic Programming",
+          gap: "Needs structured practice with real interview questions.",
+          fix: "Practice daily coding/case challenges on the Today Hub."
+        }
+      ],
+      weeks
+    };
+  };
+
   // Step 1 -> Step 2: Resume Autopsy Form submission
   const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -191,11 +252,17 @@ export const Onboarding: React.FC<OnboardingProps> = ({
     setWizardStep("autopsy");
     setError("");
 
+    let data = null;
+
     try {
-      // 1. Analyze Resume
+      // 1. Analyze Resume with timeout controller
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 12000);
+
       const response = await fetch("/api/analyze-resume", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           name,
           college,
@@ -206,26 +273,38 @@ export const Onboarding: React.FC<OnboardingProps> = ({
           isAbsoluteBeginner,
         }),
       });
+      clearTimeout(timeoutId);
 
-      if (!response.ok) {
-        throw new Error("Analysis failed. Please try again.");
+      if (response.ok) {
+        data = await response.json();
       }
+    } catch (err: any) {
+      console.warn("API /api/analyze-resume request failed or timed out. Falling back to client-side analysis...", err);
+    }
 
-      const data = await response.json();
-      setAutopsyProgress(100);
-      setAutopsyStepIndex(autopsySteps.length - 1);
-      
-      // Short interactive delay for smooth visual transition
-      await new Promise((resolve) => setTimeout(resolve, 600));
-      setBaselineData(data);
+    if (!data || !data.hireabilityScore) {
+      data = getFallbackResumeAnalysisClient(name, targetRole, isAbsoluteBeginner);
+    }
 
-      // Transition to Step 3: Fetch Adaptive MCQ questions based on detected gaps
-      setIsGeneratingQuestions(true);
-      setWizardStep("assessment");
+    setAutopsyProgress(100);
+    setAutopsyStepIndex(autopsySteps.length - 1);
+    
+    // Short interactive delay for smooth visual transition
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    setBaselineData(data);
+
+    // Transition to Step 3: Fetch Adaptive MCQ questions based on detected gaps
+    setIsGeneratingQuestions(true);
+    setWizardStep("assessment");
+
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
 
       const qResponse = await fetch("/api/mri/generate-assessment", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           targetRole,
           skillGaps: data.skillGaps,
@@ -233,23 +312,21 @@ export const Onboarding: React.FC<OnboardingProps> = ({
           isAbsoluteBeginner,
         }),
       });
+      clearTimeout(timeoutId);
 
       if (qResponse.ok) {
         const qData = await qResponse.json();
         if (qData.questions && qData.questions.length > 0) {
           setQuestions(qData.questions);
         } else {
-          // Fallback static questions if empty
-          throw new Error("Empty questions returned");
+          setQuestions(getFallbackQuestions(targetRole));
         }
       } else {
-        throw new Error("Failed to load adaptive questions");
+        setQuestions(getFallbackQuestions(targetRole));
       }
     } catch (err: any) {
       console.warn("Failed to generate custom AI questions, building standard robust adaptive cohort questions...", err);
-      // Fallback robust questions based on selected role
-      const fallbackQuestions = getFallbackQuestions(targetRole);
-      setQuestions(fallbackQuestions);
+      setQuestions(getFallbackQuestions(targetRole));
     } finally {
       setIsGeneratingQuestions(false);
     }

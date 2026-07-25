@@ -63,60 +63,60 @@ function parseSafeJson(text: string | null | undefined): any {
  * Prevents transient 503 Service Unavailable or quota errors from crashing the app.
  * Fails fast on 429/quota-exceeded to instantly trigger offline high-quality fallback and keep UX snappy.
  */
-async function generateContentWithRetry(params: any, maxRetries = 3, delayMs = 1500): Promise<any> {
+async function generateContentWithRetry(params: any, maxRetries = 1, delayMs = 500): Promise<any> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === "undefined" || apiKey === "null" || apiKey.trim() === "") {
     console.warn("GEMINI_API_KEY environment variable is not configured or is empty. Failing fast to use offline local fallback...");
     throw new Error("Gemini API key is not configured.");
   }
 
-  const model = params.model || "gemini-3.5-flash";
+  // Use valid Gemini model alias
+  const model = (params.model && !params.model.includes("3.1") && !params.model.includes("3.5")) 
+    ? params.model 
+    : "gemini-2.5-flash";
+
   let attempt = 0;
   let lastError: any = null;
   let hitQuotaLimit = false;
+
+  const callWithTimeout = async (callParams: any) => {
+    const timeoutMs = 8000;
+    const timeoutPromise = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error(`Gemini API request timed out after ${timeoutMs}ms`)), timeoutMs)
+    );
+    return Promise.race([ai.models.generateContent(callParams), timeoutPromise]);
+  };
   
   while (attempt < maxRetries) {
     try {
       console.log(`Calling Gemini API (model: ${model}, attempt: ${attempt + 1})...`);
-      return await ai.models.generateContent(params);
+      return await callWithTimeout({ ...params, model });
     } catch (error: any) {
       attempt++;
       lastError = error;
-      const errMsg = (error.message || String(error)).toLowerCase();
       console.error(`Gemini API model ${model} attempt ${attempt} failed:`, error.message || error);
       
       if (isQuotaOrLimitError(error)) {
-        console.warn(`Quota or limit exceeded (429/RESOURCE_EXHAUSTED) for model ${model}. Skipping retries for this model and attempting fallback...`);
+        console.warn(`Quota or limit exceeded for model ${model}. Skipping retries...`);
         hitQuotaLimit = true;
-        break; // Break retry loop for current model, proceed to try fallback model
+        break;
       }
       
       if (attempt >= maxRetries) {
         break;
       }
       
-      // Exponential backoff
-      const backoffDelay = delayMs * Math.pow(2, attempt - 1);
-      console.log(`Waiting ${backoffDelay}ms before retry...`);
-      await new Promise((resolve) => setTimeout(resolve, backoffDelay));
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
   }
 
-  // Determine the next model in our fallback chain
-  let nextModel: string | null = null;
-  if (model === "gemini-3.1-flash-lite") {
-    nextModel = "gemini-flash-latest";
-  } else if (model === "gemini-flash-latest") {
-    nextModel = "gemini-3.5-flash";
-  }
-
-  if (nextModel) {
-    console.warn(`Model ${model} failed${hitQuotaLimit ? " due to quota limits" : ""}. Trying fallback model: ${nextModel} with full retries...`);
+  // Fallback model if gemini-2.5-flash fails
+  if (model === "gemini-2.5-flash") {
+    console.warn(`Model gemini-2.5-flash failed${hitQuotaLimit ? " due to quota limits" : ""}. Trying fallback model: gemini-1.5-flash...`);
     try {
-      const fallbackParams = { ...params, model: nextModel };
-      return await generateContentWithRetry(fallbackParams, maxRetries, delayMs);
+      return await callWithTimeout({ ...params, model: "gemini-1.5-flash" });
     } catch (fallbackError: any) {
-      console.error(`Fallback model ${nextModel} also failed:`, fallbackError.message || fallbackError);
+      console.error(`Fallback model gemini-1.5-flash also failed:`, fallbackError.message || fallbackError);
       throw lastError || fallbackError;
     }
   }
@@ -1737,7 +1737,7 @@ Make sure there are exactly 8 weeks, and each week has exactly 7 days, sequentia
 `;
 
     const response = await generateContentWithRetry({
-      model: "gemini-3.1-flash-lite",
+      model: "gemini-2.5-flash",
       contents: prompt,
       config: {
         responseMimeType: "application/json",
@@ -1916,7 +1916,7 @@ Ensure the challenges are highly customized to placement tests for ${targetRole}
 `;
 
     const response = await generateContentWithRetry({
-      model: "gemini-3.1-flash-lite",
+      model: "gemini-2.5-flash",
       contents: prompt,
       config: {
         responseMimeType: "application/json",
@@ -2092,7 +2092,7 @@ Refer to their background, CGPA, target role, and current daily task to make you
 
     // Inject system prompt inside contents or first system instruction
     const response = await generateContentWithRetry({
-      model: "gemini-3.1-flash-lite",
+      model: "gemini-2.5-flash",
       contents: geminiMessages,
       config: {
         systemInstruction: systemPrompt,
@@ -2152,7 +2152,7 @@ Output MUST match this JSON structure:
 `;
 
     const response = await generateContentWithRetry({
-      model: "gemini-3.1-flash-lite",
+      model: "gemini-2.5-flash",
       contents: prompt,
       config: {
         responseMimeType: "application/json",
@@ -2245,7 +2245,7 @@ The output MUST match this JSON structure:
 `;
 
     const response = await generateContentWithRetry({
-      model: "gemini-3.1-flash-lite",
+      model: "gemini-2.5-flash",
       contents: prompt,
       config: {
         responseMimeType: "application/json",
@@ -2317,7 +2317,7 @@ The output MUST match this JSON structure:
 `;
 
     const response = await generateContentWithRetry({
-      model: "gemini-3.1-flash-lite",
+      model: "gemini-2.5-flash",
       contents: prompt,
       config: {
         responseMimeType: "application/json",

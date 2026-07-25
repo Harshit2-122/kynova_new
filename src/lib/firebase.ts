@@ -28,14 +28,16 @@ const config = customApiKey
       appId: env.VITE_FIREBASE_APP_ID,
       measurementId: env.VITE_FIREBASE_MEASUREMENT_ID || "",
     }
-  : userFirebaseConfig;
+  : (firebaseConfig && firebaseConfig.apiKey ? firebaseConfig : userFirebaseConfig);
 
 const app = initializeApp(config);
 
 export const auth = getAuth(app);
 
-// Use custom Firestore database ID if provided, otherwise use default
-const dbId = customApiKey ? (env.VITE_FIREBASE_DATABASE_ID || undefined) : undefined;
+// Use custom Firestore database ID if provided, otherwise use default or applet config
+const dbId = customApiKey 
+  ? (env.VITE_FIREBASE_DATABASE_ID || undefined) 
+  : ((firebaseConfig as any)?.firestoreDatabaseId || undefined);
 
 export const db = dbId ? getFirestore(app, dbId) : getFirestore(app);
 
